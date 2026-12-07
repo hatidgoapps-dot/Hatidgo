@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1"/>
+<title>DG LCD</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+*{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+body{font-family:system-ui,sans-serif;background:#f8fafc;color:#111;max-width:480px;margin:0 auto;min-height:100vh}
+input,button{font-family:inherit}
+.screen{display:none}.screen.active{display:block}
+.login{display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:100vh;padding:40px 28px}
+.login h1{font-size:22px;font-weight:800;margin-bottom:4px}
+.login p{font-size:13px;color:#888;margin-bottom:28px}
+.login input{width:100%;border:1.5px solid #ddd;border-radius:10px;padding:13px 14px;font-size:15px;outline:none;margin-bottom:10px}
+.login input:focus,.fi:focus,.si:focus{border-color:#0ea5e9}
+.btn{width:100%;background:#0ea5e9;color:#fff;border:none;border-radius:10px;padding:14px;font-size:16px;font-weight:700;cursor:pointer}
+.lerr{color:#e33;font-size:13px;margin-top:10px;min-height:18px;text-align:center}
+.hdr{background:#fff;border-bottom:1px solid #e2e8f0;padding:13px 16px;position:sticky;top:0;z-index:40;display:flex;align-items:center;gap:8px}
+.htitle{font-size:17px;font-weight:800;flex:1}
+.add{background:#0ea5e9;color:#fff;border:none;border-radius:8px;padding:7px 14px;font-size:13px;font-weight:700;cursor:pointer}
+.out{background:none;border:none;font-size:20px;cursor:pointer}
+.sum{display:flex;gap:8px;padding:10px 14px 0}
+.sum div{flex:1;background:#fff;border:1.5px solid #e2e8f0;border-radius:12px;padding:8px 10px}
+.sum b{display:block;font-size:15px}.sum span{font-size:10px;color:#888;font-weight:700}
+.sw{padding:10px 14px 4px}
+.si{width:100%;border:1.5px solid #e0e0e0;border-radius:10px;padding:10px 13px;font-size:14px;outline:none;background:#fff}
+.list{padding:8px 14px 40px}
+.card{display:flex;align-items:center;gap:10px;padding:12px 13px;border-radius:14px;margin-bottom:9px;background:#fff;border:1.5px solid #e2e8f0}
+.card.zero{border-color:#f87171;background:#fff8f8}
+.info{flex:1;min-width:0;cursor:pointer}
+.nm{font-weight:700;font-size:14px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sub{font-size:12px;color:#777;margin-top:2px}
+.qty{display:flex;align-items:center;gap:6px}
+.qty button{width:30px;height:30px;border-radius:8px;border:1.5px solid #ddd;background:#fff;font-size:17px;font-weight:800;cursor:pointer}
+.qty b{min-width:26px;text-align:center;font-size:17px}
+.empty{text-align:center;padding:40px 20px;color:#aaa;font-size:14px}
+.ov{position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:100;display:none;align-items:flex-end;justify-content:center}
+.sh{background:#fff;border-radius:18px 18px 0 0;width:100%;max-width:480px;padding:18px 18px 34px}
+.sh h3{font-size:17px;margin-bottom:6px}
+.lbl{font-size:11px;font-weight:700;color:#888;margin:10px 0 3px;display:block}
+.fi{width:100%;border:1.5px solid #e0e0e0;border-radius:9px;padding:10px 12px;font-size:15px;outline:none}
+.g3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.del{background:none;border:none;color:#e33;font-size:13px;cursor:pointer;padding:12px;width:100%}
+.toast{position:fixed;top:18px;left:50%;transform:translateX(-50%);background:#111;color:#fff;border-radius:10px;padding:9px 18px;font-size:13px;font-weight:700;z-index:200}
+</style>
+</head>
+<body>
+
+<div id="pg-login" class="screen active">
+  <div class="login">
+    <div style="font-size:44px;margin-bottom:12px">&#128241;</div>
+    <h1>Doctor Gadget</h1><p>LCD Inventory</p>
+    <input id="lem" placeholder="Email" autocomplete="username"/>
+    <input id="lpw" type="password" placeholder="Password" autocomplete="current-password" onkeydown="if(event.key==='Enter')doLogin()"/>
+    <button class="btn" onclick="doLogin()">Login</button>
+    <div class="lerr" id="lerr"></div>
+  </div>
+</div>
+
+<div id="pg-app" class="screen">
+  <div class="hdr">
+    <div class="htitle">LCD Stock</div>
+    <button class="add" onclick="openForm(null)">+ LCD</button>
+    <button class="out" onclick="doLogout()">&#128075;</button>
+  </div>
+  <div class="sum">
+    <div><span>PCS</span><b id="s-pcs">0</b></div>
+    <div><span>TOTAL CAPITAL</span><b id="s-cap">0</b></div>
+    <div><span>TOTAL PRICE</span><b id="s-prc">0</b></div>
+  </div>
+  <div class="sw"><input class="si" id="q" placeholder="Hanapin LCD..." oninput="render()"/></div>
+  <div class="list" id="list"></div>
+</div>
+
+<div class="ov" id="ov" onclick="if(event.target===this)closeForm()"><div class="sh" id="sh"></div></div>
+
+<script>
+// Public anon key lang ito (safe kapag may tamang RLS). WAG ilagay dito ang service_role key.
+var SB_URL='https://sivnejgshvmlpribuydl.supabase.co';
+var SB_KEY='PASTE_NEW_ANON_KEY_HERE';
+var sb=supabase.createClient(SB_URL,SB_KEY);
+var CAT='LCD / Display';
+var items=[];
+
+function $(id){return document.getElementById(id);}
+function esc(s){return String(s==null?'':s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');}
+function P(n){return '₱'+Number(n||0).toLocaleString('en-PH');}
+function uid(){return Math.random().toString(36).slice(2,9);}
+function pg(id){document.querySelectorAll('.screen').forEach(function(s){s.classList.remove('active');});$('pg-'+id).classList.add('active');}
+function toast(m){var e=document.createElement('div');e.className='toast';e.textContent=m;document.body.appendChild(e);setTimeout(function(){e.remove();},2200);}
+
+async function init(){
+  var s=await sb.auth.getSession();
+  if(s.data.session) await start(); else pg('login');
+}
+async function doLogin(){
+  var e=$('lem').value.trim(),p=$('lpw').value;
+  $('lerr').textContent='';
+  if(!e||!p){$('lerr').textContent='Kumpleto ang email at password.';return;}
+  if(e.indexOf('@')<0) e=e.toLowerCase()+'@doctorgadget.staff';
+  var r=await sb.auth.signInWithPassword({email:e,password:p});
+  if(r.error){$('lerr').textContent='Mali ang email o password.';return;}
+  await start();
+}
+async function doLogout(){await sb.auth.signOut();items=[];pg('login');}
+
+async function start(){
+  var r=await sb.from('items').select('*').eq('category',CAT).order('name');
+  if(r.error){toast('Error: '+r.error.message);}
+  items=r.data||[];
+  pg('app');render();
+}
+
+function render(){
+  var q=($('q').value||'').toLowerCase();
+  var pcs=0,cap=0,prc=0;
+  items.forEach(function(i){pcs+=i.qty||0;cap+=(i.qty||0)*(i.cost||0);prc+=(i.qty||0)*(i.admin_price||0);});
+  $('s-pcs').textContent=pcs;$('s-cap').textContent=P(cap);$('s-prc').textContent=P(prc);
+  var fil=items.filter(function(i){return i.name.toLowerCase().indexOf(q)>=0;});
+  if(!fil.length){$('list').innerHTML='<div class="empty">Wala pang LCD.<br>Pindutin ang + LCD.</div>';return;}
+  $('list').innerHTML=fil.map(function(i){
+    return '<div class="card'+(i.qty<=0?' zero':'')+'" data-id="'+esc(i.id)+'">'+
+      '<div class="info" data-act="edit"><div class="nm">'+esc(i.name)+'</div>'+
+      '<div class="sub">Price: <b>'+P(i.admin_price)+'</b> &middot; Capital: '+P(i.cost)+'</div></div>'+
+      '<div class="qty"><button data-act="dec">&minus;</button><b>'+(i.qty||0)+'</b><button data-act="inc">+</button></div></div>';
+  }).join('');
+}
+$('list').addEventListener('click',function(ev){
+  var b=ev.target.closest('[data-act]');if(!b)return;
+  var id=b.closest('.card').dataset.id,a=b.dataset.act;
+  if(a==='edit')openForm(id);
+  else adj(id,a==='inc'?1:-1);
+});
+
+async function adj(id,d){
+  var it=items.find(function(x){return x.id===id;});if(!it)return;
+  var nq=Math.max(0,(it.qty||0)+d);if(nq===it.qty)return;
+  var old=it.qty;it.qty=nq;render();
+  var r=await sb.from('items').update({qty:nq}).eq('id',id);
+  if(r.error){it.qty=old;render();toast('Error: '+r.error.message);}
+}
+
+function openForm(id){
+  var i=id?items.find(function(x){return x.id===id;}):{name:'',qty:'',admin_price:'',cost:''};
+  $('sh').innerHTML='<h3>'+(id?'I-edit ang LCD':'Bagong LCD')+'</h3>'+
+    '<label class="lbl">Pangalan / Model</label><input class="fi" id="f-n" value="'+esc(i.name)+'" placeholder="e.g. Oppo A16 LCD"/>'+
+    '<div class="g3"><div><label class="lbl">Pcs</label><input class="fi" id="f-q" type="number" inputmode="numeric" min="0" value="'+esc(i.qty)+'"/></div>'+
+    '<div><label class="lbl">Price</label><input class="fi" id="f-p" type="number" inputmode="decimal" min="0" value="'+esc(i.admin_price)+'"/></div>'+
+    '<div><label class="lbl">Capital</label><input class="fi" id="f-c" type="number" inputmode="decimal" min="0" value="'+esc(i.cost)+'"/></div></div>'+
+    '<button class="btn" style="margin-top:16px" onclick="saveForm('+(id?'\''+esc(id)+'\'':'null')+')">I-save</button>'+
+    (id?'<button class="del" onclick="delItem(\''+esc(id)+'\')">Burahin</button>':'');
+  $('ov').style.display='flex';
+}
+function closeForm(){$('ov').style.display='none';$('sh').innerHTML='';}
+
+async function saveForm(id){
+  var name=$('f-n').value.trim();
+  if(!name){toast('Lagyan ng pangalan!');return;}
+  var price=parseFloat($('f-p').value)||0;
+  var f={name:name,qty:parseInt($('f-q').value)||0,cost:parseFloat($('f-c').value)||0,admin_price:price,staff_price:price};
+  var r;
+  if(id){
+    r=await sb.from('items').update(f).eq('id',id);
+    if(!r.error){var it=items.find(function(x){return x.id===id;});Object.assign(it,f);}
+  }else{
+    f.id=uid();f.category=CAT;f.low_at=2;f.unit='pcs';
+    r=await sb.from('items').insert(f);
+    if(!r.error)items.push(f);
+  }
+  if(r.error){toast('Error: '+r.error.message);return;}
+  items.sort(function(a,b){return a.name.localeCompare(b.name);});
+  closeForm();render();toast('Na-save!');
+}
+async function delItem(id){
+  if(!confirm('Burahin ang LCD na ito?'))return;
+  var r=await sb.from('items').delete().eq('id',id);
+  if(r.error){toast('Error: '+r.error.message);return;}
+  items=items.filter(function(x){return x.id!==id;});
+  closeForm();render();
+}
+init();
+</script>
+</body>
+</html>
